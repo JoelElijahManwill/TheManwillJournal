@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One question a day</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9eef6;--card:#fff;--ink:#1d2b4f;--soft:#5a6785;--line:#c5cfe0;--accent:#f2b134}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111a30;--card:#1b2744;--ink:#eef1f8;--soft:#aab5d0;--line:#35446a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111a30;--card:#1b2744;--ink:#eef1f8;--soft:#aab5d0;--line:#35446a}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 Karla,sans-serif}
+main{max-width:34rem;margin:auto;padding:1.25rem}
+h1,h2{font-family:Fraunces,serif;font-weight:600;line-height:1.2}
+.day{background:var(--card);border-radius:4px 4px 20px 20px;border-top:14px solid var(--accent);padding:1.25rem}
+.day p{margin:0;color:var(--soft)}
+h1{font-size:1.75rem;margin:.5rem 0 1rem}
+textarea{width:100%;min-height:10rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:.75rem}
+button,.pick{font:700 1rem Karla,sans-serif;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:.6rem 1.1rem;cursor:pointer}
+#save{background:var(--accent);border-color:var(--accent);color:#1d2b4f}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem}
+img{max-width:100%;border-radius:8px;display:block;margin-top:.75rem}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus+.pick,button:focus-visible{outline:3px solid var(--accent)}
+article{border-bottom:1px solid var(--line);padding:1rem 0}
+article p{white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:var(--soft)}
+#slide{width:100%;height:22rem;object-fit:contain;background:var(--card)}
+select{font:inherit;padding:.4rem;border-radius:8px}
+#cloud{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;justify-content:center;font-family:Fraunces,serif}
+</style>
+</head>
+<body>
+<main>
+<div class="row"><button id="backup">Download backup</button><input type="file" id="restore" accept=".json" hidden><button id="pickb">Restore backup</button></div>
+<section class="day">
+<p id="date"></p>
+<h1 id="q"></h1>
+<textarea id="text" placeholder="Write as much or as little as you like" aria-label="Your entry"></textarea>
+<img id="preview" alt="Your photo for today" hidden>
+<div class="row">
+<input type="file" id="file" accept="image/*"><label class="pick" for="file">Add photo</label>
+<button id="save">Save entry</button>
+</div>
+<p id="status" role="status"></p>
+</section>
+<section id="review">
+<h2>Your year in review</h2>
+<select id="year" aria-label="Year"></select>
+<p id="stats"></p>
+<div id="slides" hidden><img id="slide" alt=""><p id="cap"></p>
+<div class="row"><button id="prev">Previous</button><button id="play">Play slideshow</button><button id="next">Next</button></div></div>
+<h2>Words of the year</h2>
+<div id="cloud"></div>
+</section>
+<h2>Past days</h2>
+<div id="past"></div>
+</main>
+<script>
+const Q=["What made you smile today?","What is a small thing you want to remember about today?","When did you feel most like yourself lately?","What does home sound like right now?","What are you proud of that nobody saw?","Describe the best thing you ate this week.","What is something you’re looking forward to?","Who has been on your mind, and why?","What did you notice outside today?","What is a memory of us you replay?","What would make tomorrow feel gentle?","What did you learn this week?","What song fits today?","What is something you want to let go of?","Where would you go for one free afternoon?","What made you laugh recently?","What is a tradition you want to start?","What did someone do that felt kind?","What are you curious about?","What would you tell yourself a year ago?","What does your favorite corner of home look like?","What has been harder than expected?","What has been easier than expected?","What object near you has a story?","What do you want more of this season?","What was the quietest moment of today?","What is a dream you haven’t said out loud?","What did you do just for you?","What smell takes you somewhere else?","What do you hope you never forget?","What is one thing that went right?","What felt like a fresh start lately?","Who would you like to thank right now?","What is a risk you’re glad you took?","What did your body need today?","What childhood memory visited you recently?","What is something you changed your mind about?","What does a perfect slow morning look like?","What are you learning to be patient with?","What moment would you like to live again?","What made you feel brave?","What is a simple pleasure you rediscovered?","What do you want to ask your future self?","Where did you find beauty unexpectedly?","What are you grateful we did together?"];
+const now=new Date();
+const key=now.toLocaleDateString("en-CA");
+let photo="",db;
+const $=id=>document.getElementById(id);
+const nice=k=>new Date(k+"T12:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+// Same shuffle on every device; all questions are used before any repeats
+function ask(){
+  const y=now.getFullYear(),day=(Date.UTC(y,now.getMonth(),now.getDate())-Date.UTC(y,0,1))/864e5;
+  let seed=y*100+Math.floor(day/Q.length);
+  const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<5;i++)rand();
+  const d=[...Q];
+  for(let i=d.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+  $("q").textContent=d[day%Q.length];
+}
+function show(src){photo=src;$("preview").src=src;$("preview").hidden=!src}
+let col,all=[],filled=false,shots=[],at=0,timer;
+const STOP=new Set("the and a an to of in on at for with is was were am are be been i me my we us our you your he she it its they them their this that these those so but or if as then than just really very not no do did does have has had get got can could would will about from out up down all some more when what who how there here one day today im i’m it’s its don’t didn’t i’ve also because like went felt feel".split(" "));
+function list(){
+  $("past").replaceChildren();
+  for(const e of all){
+    if(e.key===key)continue;
+    const d=document.createElement("article");
+    const add=(t,v)=>{const el=document.createElement(t);el.textContent=v;d.append(el);return el};
+    add("small",nice(e.key));add("h2",e.q);add("p",e.text);
+    if(e.photo){const i=add("img","");i.src=e.photo;i.alt="Photo from "+nice(e.key)}
+    $("past").append(d);
+  }
+  if(!$("past").children.length)$("past").textContent="Your earlier entries will collect here.";
+}
+function slide(){
+  if(!shots.length)return;
+  at=(at+shots.length)%shots.length;
+  $("slide").src=shots[at].photo;$("slide").alt="Photo from "+nice(shots[at].key);
+  $("cap").textContent=nice(shots[at].key)+" ("+(at+1)+" of "+shots.length+")";
+}
+function stop(){clearInterval(timer);timer=0;$("play").textContent="Play slideshow"}
+function review(){
+  const years=[...new Set([key.slice(0,4),...all.map(e=>e.key.slice(0,4))])].sort().reverse();
+  const y=years.includes($("year").value)?$("year").value:years[0];
+  $("year").replaceChildren(...years.map(v=>new Option(v,v,false,v===y)));
+  const mine=all.filter(e=>e.key.startsWith(y));
+  shots=mine.filter(e=>e.photo).reverse();
+  $("stats").textContent=mine.length+" days written, "+shots.length+" photos";
+  $("slides").hidden=!shots.length;slide();
+  const count={};
+  for(const e of mine)for(const w of e.text.toLowerCase().match(/[\p{L}’']+/gu)||[]){
+    const k=w.replace(/'/g,"’");
+    if(k.length>2&&!STOP.has(k))count[k]=(count[k]||0)+1;
+  }
+  const top=Object.entries(count).sort((a,b)=>b[1]-a[1]).slice(0,50),max=top[0]?.[1];
+  $("cloud").replaceChildren(...top.sort((a,b)=>a[0].localeCompare(b[0])).map(([w,c])=>{
+    const el=document.createElement("span");el.textContent=w;el.style.fontSize=(1+1.8*c/max)+"rem";return el}));
+  if(!top.length)$("cloud").textContent="Words appear as you write.";
+}
+$("year").onchange=()=>{stop();at=0;review()};
+$("prev").onclick=()=>{stop();at--;slide()};
+$("next").onclick=()=>{stop();at++;slide()};
+$("play").onclick=()=>{
+  if(timer)return stop();
+  $("play").textContent="Pause";timer=setInterval(()=>{at++;slide()},3500);
+};
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const b=await createImageBitmap(f);let s=Math.min(1,900/Math.max(b.width,b.height)),url;
+    do{
+    const c=document.createElement("canvas");c.width=b.width*s;c.height=b.height*s;
+    c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+    url=c.toDataURL("image/jpeg",.7);s*=.85;
+    }while(url.length>150000);
+    show(url);$("status").textContent="Photo added. Save your entry to keep it.";
+  }catch{$("status").textContent="That photo couldn’t be opened. Try a JPEG or PNG."}
+};
+$("save").onclick=async()=>{
+  $("save").disabled=true;$("status").textContent="Saving…";
+  try{
+    await col.doc(key).set({key,q:$("q").textContent,text:$("text").value.slice(0,20000),photo});
+    $("status").textContent="Saved.";
+  }catch{$("status").textContent="Couldn’t save. Copy your words somewhere safe, then try again."}
+  $("save").disabled=false;
+};
+$("date").textContent=nice(key);ask();
+$("save").disabled=true;
+// Everything is saved in this browser only
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=m=>db.transaction("e",m).objectStore("e");
+const put=v=>req(store("readwrite").put(v));
+async function refresh(){all=(await req(store("readonly").getAll())).reverse();list();review()}
+$("save").disabled=true;
+(async()=>{
+  try{
+    const o=indexedDB.open("journal",1);
+    o.onupgradeneeded=()=>o.result.createObjectStore("e",{keyPath:"key"});
+    db=await req(o);
+    col={doc:()=>({set:async v=>{await put(v);await refresh()}})};
+    await refresh();
+    const t=all.find(e=>e.key===key);
+    if(t){$("q").textContent=t.q;$("text").value=t.text;show(t.photo)}
+    $("save").disabled=false;
+    navigator.storage?.persist?.();
+  }catch{$("status").textContent="This browser is blocking saving. Try a regular (not private) window."}
+})();
+$("pickb").onclick=()=>$("restore").click();
+$("restore").onchange=async e=>{
+  try{
+    const data=JSON.parse(await e.target.files[0].text());
+    const have=new Set(all.map(x=>x.key));
+    for(const d of data)if(d.key&&typeof d.text==="string"&&!have.has(d.key))await put(d);
+    await refresh();$("status").textContent="Backup restored. Reload to see today’s entry.";
+  }catch{$("status").textContent="That file couldn’t be restored."}
+  e.target.value="";
+};
+$("backup").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(all)],{type:"application/json"}));
+  a.download="journal-backup-"+key+".json";a.click();
+};
+</script>
+</body>
+</html>
